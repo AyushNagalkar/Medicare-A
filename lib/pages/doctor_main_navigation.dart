@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:temp/pages/doctor_settings_page.dart';
+import 'package:temp/services/api_service.dart';
+import 'package:temp/services/app_session.dart';
 import 'doctor_home_page.dart';
 import 'doctor_patients_page.dart';
 import 'doctor_profile_page.dart';
@@ -81,6 +83,45 @@ class _DoctorStateContainerState extends State<DoctorStateContainer> {
   ];
 
   int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDoctorDashboard();
+  }
+
+  Future<void> _loadDoctorDashboard() async {
+    final doctorId = AppSession.roleEntityId;
+    if (doctorId == null) return;
+
+    try {
+      final response = await ApiService.getDoctorDashboard(doctorId);
+      final apptRows =
+          (response['appointments'] as List<dynamic>? ?? [])
+              .cast<Map<String, dynamic>>();
+
+      if (!mounted || apptRows.isEmpty) return;
+      setState(() {
+        appointments = apptRows
+            .map(
+              (a) => {
+                'id': a['id'],
+                'patient': '${a['first_name']} ${a['last_name']}',
+                'avatar': (a['first_name'] as String).isNotEmpty
+                    ? (a['first_name'] as String)[0]
+                    : '?',
+                'date': (a['appointment_date'] as String?) ?? '',
+                'time': (a['appointment_time'] as String?) ?? '',
+                'reason': (a['reason'] as String?) ?? '',
+                'done': (a['status'] as String?) == 'done',
+              },
+            )
+            .toList();
+      });
+    } catch (_) {
+      // Keep local mock data if API is not ready.
+    }
+  }
 
   void addPatient(Map<String, dynamic> patient) {
     setState(() {

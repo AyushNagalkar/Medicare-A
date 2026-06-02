@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:temp/services/app_session.dart';
 import 'login.dart';
 
 class PatientSettingsPage extends StatefulWidget {
@@ -61,9 +62,10 @@ class _PatientSettingsPageState extends State<PatientSettingsPage> {
           Center(
             child: ElevatedButton.icon(
               onPressed: () {
+                AppSession.clear();
                 Navigator.pushReplacement(
                   context,
-                  MaterialPageRoute(builder: (context) => login()),
+                  MaterialPageRoute(builder: (context) => const login()),
                 );
               },
               icon: const Icon(Icons.logout),

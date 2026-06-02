@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:temp/pages/login.dart';
+import 'package:temp/services/app_session.dart';
 
 class DoctorDrawer extends StatelessWidget {
   final int selectedIndex;
@@ -58,7 +60,12 @@ class DoctorDrawer extends StatelessWidget {
             leading: const Icon(Icons.logout),
             title: const Text('Logout'),
             onTap: () {
-              Navigator.of(context).popUntil((route) => route.isFirst);
+              AppSession.clear();
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (context) => const login()),
+                (route) => false,
+              );
             },
           ),
         ],

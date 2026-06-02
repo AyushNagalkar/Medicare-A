@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:temp/pages/login.dart';
+import 'package:temp/services/app_session.dart';
 
 class PatientDrawer extends StatefulWidget {
   final int selectedIndex;
@@ -19,24 +18,16 @@ class PatientDrawer extends StatefulWidget {
 class _PatientDrawerState extends State<PatientDrawer> {
   String userName = "Loading";
 
+  @override
   void initState() {
     super.initState();
     _fetchUserName();
   }
 
   void _fetchUserName() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid != null) {
-      final doc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .get();
-      if (doc.exists) {
-        setState(() {
-          userName = doc.data()?['first_name'] ?? 'Loading..';
-        });
-      }
-    }
+    setState(() {
+      userName = AppSession.user?.firstName ?? 'Patient';
+    });
   }
 
   @override
@@ -121,7 +112,12 @@ class _PatientDrawerState extends State<PatientDrawer> {
             leading: const Icon(Icons.logout),
             title: const Text('Logout'),
             onTap: () {
-              Navigator.of(context).popUntil((route) => route.isFirst);
+              AppSession.clear();
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (context) => const login()),
+                (route) => false,
+              );
             },
           ),
         ],

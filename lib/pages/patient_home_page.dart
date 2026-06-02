@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:temp/pages/patient_profile_page.dart';
-import 'patient_drawer.dart';
-import 'patient_main_navigation.dart';
+import 'dart:convert';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:temp/services/api_service.dart';
+import 'package:temp/services/app_session.dart';
 
 class PatientHomePage extends StatefulWidget {
   const PatientHomePage({Key? key}) : super(key: key);
@@ -11,6 +12,8 @@ class PatientHomePage extends StatefulWidget {
 }
 
 class _PatientHomePageState extends State<PatientHomePage> {
+  String patientCode = 'PT-LOCAL';
+
   List<Map<String, dynamic>> medicines = [
     {
       'name': 'Lisinopril 10mg',
@@ -48,6 +51,43 @@ class _PatientHomePageState extends State<PatientHomePage> {
   void initState() {
     super.initState();
     todayTip = (healthTips..shuffle()).first;
+    _loadDashboard();
+  }
+
+  Future<void> _loadDashboard() async {
+    final patientId = AppSession.roleEntityId;
+    if (patientId == null) return;
+
+    try {
+      final response = await ApiService.getPatientDashboard(patientId);
+      final reminderRows =
+          (response['reminders'] as List<dynamic>? ?? [])
+              .cast<Map<String, dynamic>>();
+      final patient = response['patient'] as Map<String, dynamic>? ?? {};
+      final tips = (response['tips'] as List<dynamic>? ?? []).cast<String>();
+
+      if (!mounted) return;
+      setState(() {
+        patientCode = (patient['patient_code'] as String?) ?? patientCode;
+        if (reminderRows.isNotEmpty) {
+          medicines = reminderRows
+              .map(
+                (row) => {
+                  'name': row['medicine_name'],
+                  'time': row['reminder_time'],
+                  'consumed': row['consumed'] ?? false,
+                  'streak': row['streak'] ?? 0,
+                },
+              )
+              .toList();
+        }
+        if (tips.isNotEmpty) {
+          todayTip = (tips..shuffle()).first;
+        }
+      });
+    } catch (_) {
+      // Keep local fallback demo data when backend is not reachable.
+    }
   }
 
   void _showMedicalHistoryDialog() {
@@ -162,7 +202,15 @@ class _PatientHomePageState extends State<PatientHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final patientId = '22310183';
+    final qrPayload = jsonEncode({
+      'patientId': AppSession.roleEntityId,
+      'patientCode': patientCode,
+      'userId': AppSession.user?.id,
+      'name':
+          '${AppSession.user?.firstName ?? ''} ${AppSession.user?.lastName ?? ''}'
+              .trim(),
+      'email': AppSession.user?.email,
+    });
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
@@ -191,11 +239,11 @@ class _PatientHomePageState extends State<PatientHomePage> {
                           width: 2,
                         ),
                       ),
-                      child: const Center(
-                        child: Icon(
-                          Icons.qr_code,
-                          size: 60,
-                          color: Colors.blue,
+                      child: Center(
+                        child: QrImageView(
+                          data: qrPayload,
+                          size: 78,
+                          version: QrVersions.auto,
                         ),
                       ),
                     ),
@@ -205,7 +253,7 @@ class _PatientHomePageState extends State<PatientHomePage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Patient ID: $patientId',
+                            'Patient ID: $patientCode',
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 16,

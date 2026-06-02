@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:temp/services/app_session.dart';
 
 class PatientProfilePage extends StatefulWidget {
   const PatientProfilePage({super.key});
@@ -18,18 +16,9 @@ class _PatientProfilePageState extends State<PatientProfilePage> {
   }
 
   void _fetchUserName() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid != null) {
-      final doc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .get();
-      if (doc.exists) {
-        setState(() {
-          userName = doc.data()?['first_name'] ?? 'Loading..';
-        });
-      }
-    }
+    setState(() {
+      userName = AppSession.user?.firstName ?? 'Patient';
+    });
   }
 
   String userName = 'Loading...';
@@ -140,9 +129,7 @@ class _PatientProfilePageState extends State<PatientProfilePage> {
                     const SizedBox(height: 8),
                     ListTile(
                       leading: const Icon(Icons.email),
-                      title: Text(
-                        FirebaseAuth.instance.currentUser?.email ?? 'No email',
-                      ),
+                      title: Text(AppSession.user?.email ?? 'No email'),
                     ),
                   ],
                 ),

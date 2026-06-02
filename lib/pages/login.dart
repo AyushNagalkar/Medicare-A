@@ -1,19 +1,13 @@
 // ignore_for_file: unused_import, strict_top_level_inference
 
 import 'package:flutter/material.dart';
-import 'package:temp/pages/doctor_home_page.dart';
 import 'package:temp/pages/doctor_main_navigation.dart';
-import 'package:temp/pages/patient_details_page.dart';
-import 'package:temp/pages/patient_home_page.dart';
 import 'package:temp/pages/patient_main_navigation.dart';
 import 'package:temp/pages/register.dart';
 import 'package:temp/main.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:temp/services/app_session.dart';
+import 'package:temp/services/api_service.dart';
 import 'dart:ui' as ui;
-
-import 'package:temp/pages/splash.dart';
 
 class login extends StatefulWidget {
   const login({super.key});
@@ -215,49 +209,27 @@ Widget signinButton(var f1, var f2) {
   }
 
   try {
-    // Firebase login
-    UserCredential userCredential = await FirebaseAuth.instance
-        .signInWithEmailAndPassword(
-      email: userName,
-      password: password,
-    );
+    await ApiService.login(email: userName, password: password);
+    final activeRole = AppSession.user?.role ?? 'patient';
 
-    String uid = userCredential.user!.uid;
-
-    // Fetch role from Firestore
-    DocumentSnapshot userDoc = await FirebaseFirestore.instance
-        .collection('users')
-        .doc(uid)
-        .get();
-
-    if (userDoc.exists) {
-      String role = userDoc['role'];
-
-      if (role == 'doctor') {
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (context) => DoctorStateContainer()),
-          (Route<dynamic> route) => false,
-        );
-      } else if (role == 'patient') {
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (context) => PatientMainNavigation()),
-          (Route<dynamic> route) => false,
-        );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Unknown role: $role")),
-        );
-      }
+    if (!context.mounted) return;
+    if (activeRole == 'doctor') {
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const DoctorStateContainer()),
+        (Route<dynamic> route) => false,
+      );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("User data not found")),
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const PatientMainNavigation()),
+        (Route<dynamic> route) => false,
       );
     }
-  } on FirebaseAuthException catch (e) {
+  } catch (e) {
+    if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(e.message ?? "Login failed")),
+      SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
     );
   }
 },

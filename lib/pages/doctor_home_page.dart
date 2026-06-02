@@ -321,7 +321,9 @@ class DoctorHomePage extends StatelessWidget {
                           Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (context) => AddMedicalRecordPage(),
+                              builder: (context) => AddMedicalRecordPage(
+                                patientId: patient['id'] as String?,
+                              ),
                             ),
                           );
                         },

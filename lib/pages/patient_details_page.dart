@@ -68,7 +68,11 @@ class PatientDetailsPage extends StatelessWidget {
         onPressed: () {
           Navigator.push(
             context,
-            MaterialPageRoute(builder: (context) => const AddMedicalRecordPage()),
+            MaterialPageRoute(
+              builder: (context) => AddMedicalRecordPage(
+                patientId: patient['id'] as String?,
+              ),
+            ),
           );
         },
         icon: const Icon(Icons.add),

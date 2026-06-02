@@ -2,8 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:temp/pages/login.dart';
 import 'package:temp/main.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:temp/services/api_service.dart';
 
 class register_page extends StatefulWidget {
   const register_page({super.key});
@@ -33,30 +32,14 @@ class _MyAppState extends State<register_page> {
     }
 
     try {
-      UserCredential userCredential = await FirebaseAuth.instance
-          .createUserWithEmailAndPassword(
-            email: mail.text.trim(),
-            password: password.text.trim(),
-          );
-
-      String uid = userCredential.user!.uid;
-
-      Map<String, dynamic> userData = {
-        'first_name': firstName.text.trim(),
-        'last_name': lastName.text.trim(),
-        'email': mail.text.trim(),
-        'role': isDoctor ? 'doctor' : 'patient',
-        'created_at': FieldValue.serverTimestamp(),
-      };
-
-      if (isDoctor) {
-        userData['registration_number'] = registrationNumber.text.trim();
-      }
-
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .set(userData);
+      await ApiService.register(
+        firstName: firstName.text.trim(),
+        lastName: lastName.text.trim(),
+        email: mail.text.trim(),
+        password: password.text.trim(),
+        role: isDoctor ? 'doctor' : 'patient',
+        registrationNumber: isDoctor ? registrationNumber.text.trim() : null,
+      );
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -64,12 +47,12 @@ class _MyAppState extends State<register_page> {
         );
       }
       return true;
-    } on FirebaseAuthException catch (e) {
+    } catch (e) {
       if (mounted) {
-        setState(() => error = e.message ?? "Something went wrong");
+        setState(() => error = e.toString().replaceFirst('Exception: ', ''));
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text("Error: ${e.message}")));
+        ).showSnackBar(SnackBar(content: Text("Error: $error")));
       }
       return false;
     }
