@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'patient_drawer.dart';
 
 class FamilyConnectPage extends StatefulWidget {
-  const FamilyConnectPage({Key? key}) : super(key: key);
+  const FamilyConnectPage({super.key});
 
   @override
   State<FamilyConnectPage> createState() => _FamilyConnectPageState();

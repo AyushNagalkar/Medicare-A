@@ -25,6 +25,13 @@ CREATE TABLE IF NOT EXISTS doctors (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS doctor_patients (
+  doctor_id UUID REFERENCES doctors(id) ON DELETE CASCADE,
+  patient_id UUID REFERENCES patients(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (doctor_id, patient_id)
+);
+
 CREATE TABLE IF NOT EXISTS appointments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   patient_id UUID REFERENCES patients(id) ON DELETE CASCADE,
@@ -59,5 +66,14 @@ CREATE TABLE IF NOT EXISTS medicine_reminders (
   reminder_time TEXT NOT NULL,
   consumed BOOLEAN NOT NULL DEFAULT FALSE,
   streak INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS reports (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  patient_id UUID REFERENCES patients(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  file_path TEXT NOT NULL,
+  mime_type TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

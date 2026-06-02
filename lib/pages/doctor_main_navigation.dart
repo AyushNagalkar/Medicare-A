@@ -16,99 +16,35 @@ class DoctorStateContainer extends StatefulWidget {
 }
 
 class _DoctorStateContainerState extends State<DoctorStateContainer> {
-  List<Map<String, dynamic>> patients = [
-    {
-      'id': 'p1',
-      'name': 'Alex Johnson',
-      'avatar': 'A',
-      'condition': 'Hypertension',
-      'status': 'Stable',
-      'lastRecord': 'BP: 130/85, Lisinopril 10mg',
-      'compliance': true,
-      'records': [
-        {
-          'disease': 'Hypertension',
-          'diagnosisDate': '2023-11-15',
-          'medicine': 'Lisinopril 10mg',
-          'duration': '6 months',
-          'hospital': 'City Hospital',
-          'doctor': 'Dr. Sarah Miller',
-          'notes': 'Monitor BP daily',
-          'precautions': 'Reduce salt intake',
-          'avoid': 'Salty foods',
-        },
-      ],
-    },
-    {
-      'id': 'p2',
-      'name': 'Maria Garcia',
-      'avatar': 'M',
-      'condition': 'Type 2 Diabetes',
-      'status': 'Needs Attention',
-      'lastRecord': 'Glucose: 180 mg/dL, Metformin 500mg',
-      'compliance': false,
-      'records': [
-        {
-          'disease': 'Type 2 Diabetes',
-          'diagnosisDate': '2023-09-22',
-          'medicine': 'Metformin 500mg',
-          'duration': 'Ongoing',
-          'hospital': 'Metro Clinic',
-          'doctor': 'Dr. James Wilson',
-          'notes': 'Check blood sugar before breakfast',
-          'precautions': 'Exercise regularly',
-          'avoid': 'Sugary foods',
-        },
-      ],
-    },
-  ];
-
-  List<Map<String, dynamic>> appointments = [
-    {
-      'patient': 'Alex Johnson',
-      'avatar': 'A',
-      'date': '2024-06-10',
-      'time': '10:00 AM',
-      'reason': 'Follow-up for Hypertension',
-      'done': false,
-    },
-    {
-      'patient': 'Maria Garcia',
-      'avatar': 'M',
-      'date': '2024-06-10',
-      'time': '11:30 AM',
-      'reason': 'New Consultation - Diabetes',
-      'done': false,
-    },
-  ];
+  bool loading = true;
+  List<Map<String, dynamic>> patients = [];
+  List<Map<String, dynamic>> appointments = [];
 
   int _currentIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    _loadDoctorDashboard();
+    _loadDoctorData();
   }
 
-  Future<void> _loadDoctorDashboard() async {
+  Future<void> _loadDoctorData() async {
     final doctorId = AppSession.roleEntityId;
     if (doctorId == null) return;
 
     try {
-      final response = await ApiService.getDoctorDashboard(doctorId);
-      final apptRows =
-          (response['appointments'] as List<dynamic>? ?? [])
-              .cast<Map<String, dynamic>>();
-
-      if (!mounted || apptRows.isEmpty) return;
+      final appts = await ApiService.doctorAppointments(doctorId);
+      final pats = await ApiService.doctorPatients(doctorId);
+      if (!mounted) return;
       setState(() {
-        appointments = apptRows
+        appointments = appts
             .map(
               (a) => {
                 'id': a['id'],
-                'patient': '${a['first_name']} ${a['last_name']}',
-                'avatar': (a['first_name'] as String).isNotEmpty
-                    ? (a['first_name'] as String)[0]
+                'patientId': a['patient_id'],
+                'patient': '${a['patient_first_name']} ${a['patient_last_name']}',
+                'avatar': (a['patient_first_name'] as String).isNotEmpty
+                    ? (a['patient_first_name'] as String)[0]
                     : '?',
                 'date': (a['appointment_date'] as String?) ?? '',
                 'time': (a['appointment_time'] as String?) ?? '',
@@ -117,59 +53,56 @@ class _DoctorStateContainerState extends State<DoctorStateContainer> {
               },
             )
             .toList();
+        patients = pats
+            .map(
+              (p) => {
+                'id': p['id'],
+                'patientCode': p['patient_code'],
+                'name': '${p['first_name']} ${p['last_name']}',
+                'avatar': (p['first_name'] as String).isNotEmpty
+                    ? (p['first_name'] as String)[0]
+                    : '?',
+                'status': 'Stable',
+                'condition': '—',
+                'lastRecord': '',
+                'compliance': true,
+              },
+            )
+            .toList();
+        loading = false;
       });
-    } catch (_) {
-      // Keep local mock data if API is not ready.
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => loading = false);
     }
-  }
-
-  void addPatient(Map<String, dynamic> patient) {
-    setState(() {
-      patients.add(patient);
-    });
-  }
-
-  void addAppointment(Map<String, dynamic> appt) {
-    setState(() {
-      appointments.add(appt);
-    });
-  }
-
-  void markAppointmentDone(int index) {
-    setState(() {
-      appointments[index]['done'] = true;
-    });
-  }
-
-  void deleteAppointment(int index) {
-    setState(() {
-      appointments.removeAt(index);
-    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final List<Widget> _pages = [
+    if (loading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    final List<Widget> pages = [
       DoctorHomePage(
         patients: patients,
         appointments: appointments,
-        addAppointment: addAppointment,
-        markAppointmentDone: markAppointmentDone,
-        deleteAppointment: deleteAppointment,
+        addAppointment: (_) {},
+        markAppointmentDone: (_) {},
+        deleteAppointment: (_) {},
       ),
-      DoctorPatientsPage(patients: patients, addPatient: addPatient),
+      DoctorPatientsPage(patients: patients, addPatient: (_) {}),
       const DoctorProfilePage(),
       const PatientAIAssistantPage(),
       const doctor_settings(),
     ];
-    final List<String> _pageTitles = [
+    final List<String> pageTitles = [
       'Doctor Dashboard',
       'My Patients',
       'Doctor Profile',
       'AI Health Assistant',
     ];
     return Scaffold(
-      appBar: AppBar(title: Text(_pageTitles[_currentIndex])),
+      appBar: AppBar(title: Text(pageTitles[_currentIndex])),
       drawer: DoctorDrawer(
         selectedIndex: _currentIndex,
         onSelect: (i) {
@@ -180,7 +113,7 @@ class _DoctorStateContainerState extends State<DoctorStateContainer> {
           Navigator.pop(context);
         },
       ),
-      body: _pages[_currentIndex],
+      body: pages[_currentIndex],
     );
   }
 }

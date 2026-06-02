@@ -101,12 +101,12 @@ class _PatientAIAssistantPageState extends State<PatientAIAssistantPage> {
                 const SizedBox(width: 8),
                 ElevatedButton(
                   onPressed: _sendMessage,
-                  child: const Icon(Icons.send),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.blue,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   ),
+                  child: const Icon(Icons.send),
                 ),
               ],
             ),

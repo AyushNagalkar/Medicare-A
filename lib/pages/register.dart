@@ -12,16 +12,19 @@ class register_page extends StatefulWidget {
 }
 
 class _MyAppState extends State<register_page> {
-  TextEditingController firstName = TextEditingController();
-  TextEditingController lastName = TextEditingController();
-  TextEditingController mail = TextEditingController();
-  TextEditingController password = TextEditingController();
-  TextEditingController confirmpass = TextEditingController();
-  TextEditingController registrationNumber = TextEditingController();
+  final TextEditingController firstName = TextEditingController();
+  final TextEditingController lastName = TextEditingController();
+  final TextEditingController mail = TextEditingController();
+  final TextEditingController password = TextEditingController();
+  final TextEditingController confirmpass = TextEditingController();
+  final TextEditingController registrationNumber = TextEditingController();
+
+  final _formKey = GlobalKey<FormState>();
   String error = "";
   bool isDoctor = false;
-  double elevationP = 0;
-  double elevationd = 10;
+  bool isLoading = false;
+  bool obscurePassword = true;
+  bool obscureConfirmPassword = true;
 
   Future<bool> register() async {
     if (password.text.trim() != confirmpass.text.trim()) {
@@ -61,250 +64,252 @@ class _MyAppState extends State<register_page> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        flexibleSpace: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Theme_color, const Color.fromARGB(255, 155, 251, 176)],
-            ),
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Theme_color,
+              Theme_color.withOpacity(0.82),
+              Colors.white,
+            ],
           ),
         ),
-        centerTitle: true,
-        title: Text(
-          "Registration",
-          style: TextStyle(
-            color: const Color.fromARGB(255, 255, 255, 255),
-
-            fontSize: 25,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        leading: GestureDetector(
-          onTap: () {
-            Navigator.of(context).pushAndRemoveUntil(
-              MaterialPageRoute(builder: (context) => login()),
-              (Route<dynamic> route) => false,
-            );
-          },
-          child: Icon(CupertinoIcons.back, color: Colors.white),
-        ),
-      ),
-      body: SafeArea(
-        child: ListView(
-          children: [
-            Container(
-              width: 405,
-              padding: EdgeInsets.only(
-                top: MediaQuery.of(context).size.height * 0.1,
+        child: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+            children: [
+              Row(
+                children: [
+                  IconButton(
+                    onPressed: () {
+                      Navigator.of(context).pushAndRemoveUntil(
+                        MaterialPageRoute(builder: (context) => const login()),
+                        (Route<dynamic> route) => false,
+                      );
+                    },
+                    icon: const Icon(CupertinoIcons.back, color: Colors.white),
+                  ),
+                  const SizedBox(width: 4),
+                  const Text(
+                    "Create Account",
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 26,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ),
-              child: Padding(
-                padding: const EdgeInsets.only(left: 20, right: 20),
-                child: Card(
-                  shadowColor: const Color.fromARGB(255, 0, 0, 0),
-                  elevation: 5,
-                  color: Colors.white,
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Expanded(
-                            child: Container(
-                              height: 90,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    Theme_color,
-                                    const Color.fromARGB(255, 155, 251, 176),
-                                  ],
-                                ),
-                              ),
-                              child: Center(
-                                child: Column(
-                                  children: [
-                                    Text(
-                                      "You are -",
-                                      style: TextStyle(
-                                        fontSize: 25,
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceEvenly,
-                                      children: [
-                                        ElevatedButton(
-                                          style: ElevatedButton.styleFrom(
-                                            elevation: elevationP,
-                                          ),
-                                          onPressed: () {
-                                            setState(() {
-                                              elevationP = 0;
-                                              elevationd = 5;
-                                              isDoctor = false;
-                                            });
-                                          },
-                                          child: Text(
-                                            "Patient",
-                                            style: TextStyle(
-                                              color: Colors.black,
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ),
-                                        ElevatedButton(
-                                          style: ElevatedButton.styleFrom(
-                                            elevation: elevationd,
-                                          ),
-                                          onPressed: () {
-                                            setState(() {
-                                              elevationP = 5;
-                                              elevationd = 0;
-                                              isDoctor = true;
-                                            });
-                                          },
-                                          child: Text(
-                                            "Doctor",
-                                            style: TextStyle(
-                                              color: Colors.black,
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
+              const SizedBox(height: 16),
+              Card(
+                elevation: 6,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Join MediCare",
+                          style: TextStyle(
+                            color: Colors.grey.shade900,
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          "Set up your profile to continue.",
+                          style: TextStyle(
+                            color: Colors.grey.shade600,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        Text(
+                          "I am a",
+                          style: TextStyle(
+                            color: Colors.grey.shade700,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ChoiceChip(
+                                label: const Text("Patient"),
+                                selected: !isDoctor,
+                                onSelected: (_) => setState(() => isDoctor = false),
                               ),
                             ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: ChoiceChip(
+                                label: const Text("Doctor"),
+                                selected: isDoctor,
+                                onSelected: (_) => setState(() => isDoctor = true),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        _inputField(firstName, "First name", icon: Icons.person_outline),
+                        const SizedBox(height: 12),
+                        _inputField(lastName, "Last name", icon: Icons.person_outline),
+                        const SizedBox(height: 12),
+                        _inputField(mail, "Email", icon: Icons.email_outlined),
+                        if (isDoctor) ...[
+                          const SizedBox(height: 12),
+                          _inputField(
+                            registrationNumber,
+                            "Registration Number",
+                            icon: Icons.badge_outlined,
                           ),
                         ],
-                      ),
-                      userInput(firstName, "First name", false),
-                      userInput(lastName, "Last name", false),
-                      userInput(mail, "Mail", false),
-                      if (isDoctor)
-                        userInput(
-                          registrationNumber,
-                          "Registration Number",
-                          false,
+                        const SizedBox(height: 12),
+                        _inputField(
+                          password,
+                          "Password",
+                          icon: Icons.lock_outline,
+                          obscureText: obscurePassword,
+                          suffix: IconButton(
+                            onPressed: () {
+                              setState(() => obscurePassword = !obscurePassword);
+                            },
+                            icon: Icon(
+                              obscurePassword ? Icons.visibility_off : Icons.visibility,
+                            ),
+                          ),
                         ),
-
-                      userInput(password, "Password", true),
-                      userInput(confirmpass, "Confirm Password", true),
-                      SizedBox(
-                        width: 250,
-
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 20, bottom: 30),
-                          child: Container(
-                            height: 40,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(10),
-                              gradient: LinearGradient(
-                                colors: [
-                                  Theme_color,
-                                  const Color.fromARGB(255, 155, 251, 176),
-                                ],
+                        const SizedBox(height: 12),
+                        _inputField(
+                          confirmpass,
+                          "Confirm Password",
+                          icon: Icons.lock_outline,
+                          obscureText: obscureConfirmPassword,
+                          suffix: IconButton(
+                            onPressed: () {
+                              setState(
+                                () => obscureConfirmPassword = !obscureConfirmPassword,
+                              );
+                            },
+                            icon: Icon(
+                              obscureConfirmPassword
+                                  ? Icons.visibility_off
+                                  : Icons.visibility,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 52,
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Theme_color,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
                               ),
                             ),
-                            child: OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
+                            onPressed: isLoading
+                                ? null
+                                : () async {
+                                    if (!_formKey.currentState!.validate()) {
+                                      return;
+                                    }
 
-                              onPressed: () async {
-                                if (firstName.text.trim().isEmpty ||
-                                    lastName.text.trim().isEmpty ||
-                                    mail.text.trim().isEmpty ||
-                                    password.text.trim().isEmpty ||
-                                    confirmpass.text.trim().isEmpty) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text("Complete all details"),
-                                    ),
-                                  );
-                                } else {
-                                  if (password.text.trim() !=
-                                      confirmpass.text.trim()) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          "Password does not match!",
+                                    if (password.text.trim() != confirmpass.text.trim()) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text("Password does not match!"),
                                         ),
-                                      ),
-                                    );
-                                  } else {
+                                      );
+                                      return;
+                                    }
+
+                                    setState(() => isLoading = true);
                                     final bool registered = await register();
+                                    if (mounted) {
+                                      setState(() => isLoading = false);
+                                    }
                                     if (!mounted || !registered) {
                                       return;
                                     }
                                     Navigator.pushAndRemoveUntil(
                                       context,
                                       MaterialPageRoute(
-                                        builder: (context) => login(),
+                                        builder: (context) => const login(),
                                       ),
                                       (Route<dynamic> route) => false,
                                     );
-                                  }
-                                }
-                              },
-                              child: Text(
-                                "Register",
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 20,
-                                ),
-                              ),
-                            ),
+                                  },
+                            child: isLoading
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      color: Colors.white,
+                                      strokeWidth: 2.2,
+                                    ),
+                                  )
+                                : const Text(
+                                    "Create Account",
+                                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                                  ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
-}
 
-Widget userInput(var userInput, String label, bool isPass) {
-  return Padding(
-    padding: const EdgeInsets.all(15.0),
-    child: TextField(
-      controller: userInput,
+  Widget _inputField(
+    TextEditingController controller,
+    String label, {
+    required IconData icon,
+    bool obscureText = false,
+    Widget? suffix,
+  }) {
+    return TextFormField(
+      controller: controller,
       cursorColor: Theme_color,
-      obscureText: isPass,
-      cursorHeight: 20,
+      obscureText: obscureText,
+      validator: (value) {
+        if ((value ?? '').trim().isEmpty) {
+          return 'Required';
+        }
+        return null;
+      },
       decoration: InputDecoration(
         labelText: label,
-
-        enabledBorder: UnderlineInputBorder(
-          borderSide: BorderSide(
-            width: 2.0,
-            color: const Color.fromARGB(255, 84, 255, 121),
-          ),
+        prefixIcon: Icon(icon, color: Theme_color),
+        suffixIcon: suffix,
+        filled: true,
+        fillColor: Colors.grey.shade100,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none,
         ),
-
-        disabledBorder: UnderlineInputBorder(
-          borderSide: BorderSide(color: Colors.red, width: 2),
-        ),
-
-        focusedBorder: UnderlineInputBorder(
-          borderSide: BorderSide(color: Theme_color, width: 3),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Theme_color, width: 1.5),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

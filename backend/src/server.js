@@ -3,6 +3,9 @@ import cors from "cors";
 import dotenv from "dotenv";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import multer from "multer";
+import path from "path";
+import fs from "fs";
 import { query } from "./db.js";
 
 dotenv.config();
@@ -13,6 +16,11 @@ const jwtSecret = process.env.JWT_SECRET || "dev_secret";
 
 app.use(cors());
 app.use(express.json());
+
+const uploadsDir = path.resolve(process.cwd(), "uploads");
+if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+const upload = multer({ dest: uploadsDir });
+app.use("/uploads", express.static(uploadsDir));
 
 function toUserPayload(row) {
   return {
@@ -27,6 +35,20 @@ function toUserPayload(row) {
 
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, service: "medicare-backend" });
+});
+
+app.get("/api/doctors", async (_req, res) => {
+  try {
+    const doctors = await query(
+      `SELECT d.id, d.specialization, u.first_name, u.last_name, u.email
+       FROM doctors d
+       JOIN users u ON u.id = d.user_id
+       ORDER BY u.first_name ASC`
+    );
+    return res.json({ doctors: doctors.rows });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to list doctors.", error: error.message });
+  }
 });
 
 app.post("/api/auth/register", async (req, res) => {
@@ -161,6 +183,27 @@ app.get("/api/patients/:patientId/dashboard", async (req, res) => {
       patient: profile.rows[0],
       reminders: reminders.rows,
       recentRecords: records.rows,
+      appointments: (
+        await query(
+          `SELECT a.id, a.appointment_date, a.appointment_time, a.reason, a.status,
+                  d.id AS doctor_id, u.first_name AS doctor_first_name, u.last_name AS doctor_last_name, d.specialization
+           FROM appointments a
+           JOIN doctors d ON d.id = a.doctor_id
+           JOIN users u ON u.id = d.user_id
+           WHERE a.patient_id = $1
+           ORDER BY a.appointment_date ASC`,
+          [patientId]
+        )
+      ).rows,
+      reports: (
+        await query(
+          `SELECT id, title, file_path, mime_type, created_at
+           FROM reports
+           WHERE patient_id = $1
+           ORDER BY created_at DESC`,
+          [patientId]
+        )
+      ).rows,
       tips: [
         "Drink plenty of water every day.",
         "Take medicines on time.",
@@ -169,6 +212,130 @@ app.get("/api/patients/:patientId/dashboard", async (req, res) => {
     });
   } catch (error) {
     return res.status(500).json({ message: "Failed to fetch dashboard.", error: error.message });
+  }
+});
+
+app.get("/api/patients/:patientId/reminders", async (req, res) => {
+  try {
+    const { patientId } = req.params;
+    const reminders = await query(
+      `SELECT id, medicine_name, reminder_time, consumed, streak
+       FROM medicine_reminders
+       WHERE patient_id = $1
+       ORDER BY reminder_time ASC`,
+      [patientId]
+    );
+    return res.json({ reminders: reminders.rows });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to load reminders.", error: error.message });
+  }
+});
+
+app.post("/api/patients/:patientId/reminders", async (req, res) => {
+  try {
+    const { patientId } = req.params;
+    const { medicineName, reminderTime } = req.body;
+    if (!medicineName || !reminderTime) {
+      return res.status(400).json({ message: "medicineName and reminderTime required." });
+    }
+    const inserted = await query(
+      `INSERT INTO medicine_reminders(patient_id, medicine_name, reminder_time)
+       VALUES ($1,$2,$3) RETURNING *`,
+      [patientId, medicineName, reminderTime]
+    );
+    return res.status(201).json(inserted.rows[0]);
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to add reminder.", error: error.message });
+  }
+});
+
+app.patch("/api/patients/:patientId/reminders/:reminderId", async (req, res) => {
+  try {
+    const { patientId, reminderId } = req.params;
+    const { consumed } = req.body;
+    const updated = await query(
+      `UPDATE medicine_reminders
+       SET consumed = $1,
+           streak = CASE WHEN $1 = true THEN streak + 1 ELSE GREATEST(streak - 1, 0) END
+       WHERE id = $2 AND patient_id = $3
+       RETURNING *`,
+      [!!consumed, reminderId, patientId]
+    );
+    if (!updated.rowCount) return res.status(404).json({ message: "Reminder not found." });
+    return res.json(updated.rows[0]);
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to update reminder.", error: error.message });
+  }
+});
+
+app.get("/api/patients/:patientId/appointments", async (req, res) => {
+  try {
+    const { patientId } = req.params;
+    const appointments = await query(
+      `SELECT a.id, a.appointment_date, a.appointment_time, a.reason, a.status,
+              d.id AS doctor_id, u.first_name AS doctor_first_name, u.last_name AS doctor_last_name, d.specialization
+       FROM appointments a
+       JOIN doctors d ON d.id = a.doctor_id
+       JOIN users u ON u.id = d.user_id
+       WHERE a.patient_id = $1
+       ORDER BY a.appointment_date ASC`,
+      [patientId]
+    );
+    return res.json({ appointments: appointments.rows });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to load appointments.", error: error.message });
+  }
+});
+
+app.post("/api/patients/:patientId/appointments", async (req, res) => {
+  try {
+    const { patientId } = req.params;
+    const { doctorId, appointmentDate, appointmentTime, reason } = req.body;
+    if (!doctorId || !appointmentDate || !appointmentTime || !reason) {
+      return res.status(400).json({ message: "doctorId, appointmentDate, appointmentTime, reason required." });
+    }
+    const inserted = await query(
+      `INSERT INTO appointments(patient_id, doctor_id, appointment_date, appointment_time, reason)
+       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+      [patientId, doctorId, appointmentDate, appointmentTime, reason]
+    );
+    return res.status(201).json(inserted.rows[0]);
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to book appointment.", error: error.message });
+  }
+});
+
+app.get("/api/patients/:patientId/reports", async (req, res) => {
+  try {
+    const { patientId } = req.params;
+    const reports = await query(
+      `SELECT id, title, file_path, mime_type, created_at
+       FROM reports WHERE patient_id = $1
+       ORDER BY created_at DESC`,
+      [patientId]
+    );
+    return res.json({ reports: reports.rows });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to list reports.", error: error.message });
+  }
+});
+
+app.post("/api/patients/:patientId/reports", upload.single("file"), async (req, res) => {
+  try {
+    const { patientId } = req.params;
+    const title = req.body.title;
+    if (!req.file) return res.status(400).json({ message: "File is required." });
+    if (!title) return res.status(400).json({ message: "title is required." });
+
+    const filePath = `/uploads/${path.basename(req.file.path)}`;
+    const inserted = await query(
+      `INSERT INTO reports(patient_id, title, file_path, mime_type)
+       VALUES ($1,$2,$3,$4) RETURNING *`,
+      [patientId, title, filePath, req.file.mimetype]
+    );
+    return res.status(201).json(inserted.rows[0]);
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to upload report.", error: error.message });
   }
 });
 
@@ -199,6 +366,142 @@ app.get("/api/doctors/:doctorId/dashboard", async (req, res) => {
     });
   } catch (error) {
     return res.status(500).json({ message: "Failed to fetch doctor dashboard.", error: error.message });
+  }
+});
+
+app.get("/api/doctors/:doctorId/appointments", async (req, res) => {
+  try {
+    const { doctorId } = req.params;
+    const appointments = await query(
+      `SELECT a.id, a.appointment_date, a.appointment_time, a.reason, a.status,
+              p.id AS patient_id, p.patient_code,
+              u.first_name AS patient_first_name, u.last_name AS patient_last_name
+       FROM appointments a
+       JOIN patients p ON p.id = a.patient_id
+       JOIN users u ON u.id = p.user_id
+       WHERE a.doctor_id = $1
+       ORDER BY a.appointment_date ASC`,
+      [doctorId]
+    );
+    return res.json({ appointments: appointments.rows });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to load doctor appointments.", error: error.message });
+  }
+});
+
+app.patch("/api/doctors/:doctorId/appointments/:appointmentId", async (req, res) => {
+  try {
+    const { doctorId, appointmentId } = req.params;
+    const { status } = req.body;
+    if (!status) return res.status(400).json({ message: "status required." });
+    const updated = await query(
+      `UPDATE appointments SET status = $1
+       WHERE id = $2 AND doctor_id = $3
+       RETURNING *`,
+      [status, appointmentId, doctorId]
+    );
+    if (!updated.rowCount) return res.status(404).json({ message: "Appointment not found." });
+    return res.json(updated.rows[0]);
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to update appointment.", error: error.message });
+  }
+});
+
+app.delete("/api/doctors/:doctorId/appointments/:appointmentId", async (req, res) => {
+  try {
+    const { doctorId, appointmentId } = req.params;
+    const deleted = await query(
+      `DELETE FROM appointments WHERE id = $1 AND doctor_id = $2 RETURNING id`,
+      [appointmentId, doctorId]
+    );
+    if (!deleted.rowCount) return res.status(404).json({ message: "Appointment not found." });
+    return res.json({ ok: true });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to delete appointment.", error: error.message });
+  }
+});
+
+app.get("/api/doctors/:doctorId/patients", async (req, res) => {
+  try {
+    const { doctorId } = req.params;
+    const patients = await query(
+      `SELECT p.id, p.patient_code, u.first_name, u.last_name, u.email,
+              (SELECT COUNT(*) FROM medical_records mr WHERE mr.patient_id = p.id) AS records_count
+       FROM doctor_patients dp
+       JOIN patients p ON p.id = dp.patient_id
+       JOIN users u ON u.id = p.user_id
+       WHERE dp.doctor_id = $1
+       ORDER BY u.first_name ASC`,
+      [doctorId]
+    );
+    return res.json({ patients: patients.rows });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to load doctor patients.", error: error.message });
+  }
+});
+
+app.post("/api/doctors/:doctorId/patients/link", async (req, res) => {
+  try {
+    const { doctorId } = req.params;
+    const { patientCode, patientId } = req.body;
+    if (!patientCode && !patientId) {
+      return res.status(400).json({ message: "patientCode or patientId required." });
+    }
+
+    const patient = patientId
+      ? await query(`SELECT id FROM patients WHERE id = $1`, [patientId])
+      : await query(`SELECT id FROM patients WHERE patient_code = $1`, [patientCode]);
+
+    if (!patient.rowCount) return res.status(404).json({ message: "Patient not found." });
+    const pid = patient.rows[0].id;
+
+    await query(
+      `INSERT INTO doctor_patients(doctor_id, patient_id)
+       VALUES ($1,$2)
+       ON CONFLICT DO NOTHING`,
+      [doctorId, pid]
+    );
+    return res.json({ ok: true, patientId: pid });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to link patient.", error: error.message });
+  }
+});
+
+app.get("/api/patients/:patientId/details", async (req, res) => {
+  try {
+    const { patientId } = req.params;
+    const patient = await query(
+      `SELECT p.id, p.patient_code, u.first_name, u.last_name, u.email
+       FROM patients p
+       JOIN users u ON u.id = p.user_id
+       WHERE p.id = $1`,
+      [patientId]
+    );
+    if (!patient.rowCount) return res.status(404).json({ message: "Patient not found." });
+
+    const records = await query(
+      `SELECT id, disease, diagnosis_date, medicine, duration, hospital, doctor_name, notes, precautions, avoid, created_at
+       FROM medical_records
+       WHERE patient_id = $1
+       ORDER BY created_at DESC`,
+      [patientId]
+    );
+
+    const reports = await query(
+      `SELECT id, title, file_path, mime_type, created_at
+       FROM reports
+       WHERE patient_id = $1
+       ORDER BY created_at DESC`,
+      [patientId]
+    );
+
+    return res.json({
+      patient: patient.rows[0],
+      records: records.rows,
+      reports: reports.rows,
+    });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to load patient details.", error: error.message });
   }
 });
 

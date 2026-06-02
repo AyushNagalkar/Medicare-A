@@ -3,9 +3,12 @@ import 'dart:convert';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:temp/services/api_service.dart';
 import 'package:temp/services/app_session.dart';
+import 'package:temp/pages/book_appointment_page.dart';
+import 'package:file_picker/file_picker.dart';
+import 'dart:io';
 
 class PatientHomePage extends StatefulWidget {
-  const PatientHomePage({Key? key}) : super(key: key);
+  const PatientHomePage({super.key});
 
   @override
   State<PatientHomePage> createState() => _PatientHomePageState();
@@ -13,21 +16,10 @@ class PatientHomePage extends StatefulWidget {
 
 class _PatientHomePageState extends State<PatientHomePage> {
   String patientCode = 'PT-LOCAL';
+  List<Map<String, dynamic>> appointments = [];
+  List<Map<String, dynamic>> reports = [];
 
-  List<Map<String, dynamic>> medicines = [
-    {
-      'name': 'Lisinopril 10mg',
-      'time': '8:00 AM',
-      'consumed': false,
-      'streak': 3,
-    },
-    {
-      'name': 'Metformin 500mg',
-      'time': '9:00 PM',
-      'consumed': false,
-      'streak': 5,
-    },
-  ];
+  List<Map<String, dynamic>> medicines = [];
 
   void markConsumed(int index) {
     setState(() {
@@ -84,120 +76,133 @@ class _PatientHomePageState extends State<PatientHomePage> {
         if (tips.isNotEmpty) {
           todayTip = (tips..shuffle()).first;
         }
+        appointments =
+            (response['appointments'] as List<dynamic>? ?? [])
+                .cast<Map<String, dynamic>>();
+        reports =
+            (response['reports'] as List<dynamic>? ?? [])
+                .cast<Map<String, dynamic>>();
       });
     } catch (_) {
       // Keep local fallback demo data when backend is not reachable.
     }
   }
 
+  Future<void> _uploadReport() async {
+  final patientId = AppSession.roleEntityId;
+  if (patientId == null) return;
+
+  // 'withData: true' is essential to get file bytes on the web.
+  final FilePickerResult? result = await FilePicker.platform.pickFiles(
+    withData: true,
+  );
+  if (result == null || result.files.isEmpty) return;
+
+  // Get the first selected file
+  final PlatformFile pickedFile = result.files.single;
+
+  // Check if we have file bytes. On web, it will always be non-null because we used 'withData: true'.
+  if (pickedFile.bytes == null) {
+    print('No file bytes available');
+    return;
+  }
+
+  final fileName = pickedFile.name;
+  final fileBytes = pickedFile.bytes!;
+
+  final titleController = TextEditingController(text: fileName);
+  if (!mounted) return;
+  final title = await showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Report title'),
+      content: TextField(
+        controller: titleController,
+        decoration: const InputDecoration(labelText: 'Title'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.pop(context, titleController.text.trim()),
+          child: const Text('Upload'),
+        ),
+      ],
+    ),
+  );
+  if (title == null || title.isEmpty) return;
+
+  try {
+    // Pass the bytes, fileName, and title to the ApiService
+    await ApiService.uploadReportWithBytes(
+      patientId: patientId,
+      title: title,
+      fileBytes: fileBytes,
+      fileName: fileName,
+    );
+    await _loadDashboard();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Report uploaded successfully!')),
+    );
+  } catch (e) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+    );
+  }
+}
+
   void _showMedicalHistoryDialog() {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Medical History & Documents'),
+        title: const Text('Reports & Documents'),
         content: SizedBox(
-          width: 350,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('All Medical Records (Mock)'),
-              const SizedBox(height: 12),
-              ListTile(
-                leading: const Icon(Icons.description),
-                title: const Text('Blood Test Report'),
-                subtitle: const Text('2024-05-10'),
-                trailing: IconButton(
-                  icon: const Icon(Icons.visibility),
-                  onPressed: () {},
+          width: 380,
+          child: reports.isEmpty
+              ? const Text('No reports uploaded yet.')
+              : ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: reports.length,
+                  itemBuilder: (context, i) {
+                    final r = reports[i];
+                    return ListTile(
+                      leading: const Icon(Icons.description_outlined),
+                      title: Text((r['title'] ?? 'Report').toString()),
+                      subtitle: Text((r['created_at'] ?? '').toString()),
+                    );
+                  },
                 ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.description),
-                title: const Text('X-Ray Result'),
-                subtitle: const Text('2024-04-22'),
-                trailing: IconButton(
-                  icon: const Icon(Icons.visibility),
-                  onPressed: () {},
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.description),
-                title: const Text('Prescription'),
-                subtitle: const Text('2024-06-01'),
-                trailing: IconButton(
-                  icon: const Icon(Icons.visibility),
-                  onPressed: () {},
-                ),
-              ),
-            ],
-          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Close'),
           ),
+          ElevatedButton.icon(
+            onPressed: () async {
+              Navigator.pop(context);
+              await _uploadReport();
+            },
+            icon: const Icon(Icons.upload_file),
+            label: const Text('Upload'),
+          ),
         ],
       ),
     );
   }
 
-  void _showAppointmentBookingDialog() {
-    final nameController = TextEditingController();
-    final dateController = TextEditingController();
-    final timeController = TextEditingController();
-    final reasonController = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Book Appointment'),
-        content: SizedBox(
-          width: 350,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                decoration: const InputDecoration(labelText: 'Doctor Name'),
-              ),
-              TextField(
-                controller: dateController,
-                decoration: const InputDecoration(
-                  labelText: 'Date (YYYY-MM-DD)',
-                ),
-              ),
-              TextField(
-                controller: timeController,
-                decoration: const InputDecoration(
-                  labelText: 'Time (e.g. 10:00 AM)',
-                ),
-              ),
-              TextField(
-                controller: reasonController,
-                decoration: const InputDecoration(labelText: 'Reason'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              // Mock booking logic
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Appointment booked (mock)!')),
-              );
-            },
-            child: const Text('Book'),
-          ),
-        ],
-      ),
+  Future<void> _openBooking() async {
+    final changed = await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const BookAppointmentPage()),
     );
+    if (changed == true) {
+      await _loadDashboard();
+    }
   }
 
   @override
@@ -263,7 +268,7 @@ class _PatientHomePageState extends State<PatientHomePage> {
                           ElevatedButton.icon(
                             onPressed: _showMedicalHistoryDialog,
                             icon: const Icon(Icons.folder_open),
-                            label: const Text('View Medical History & Docs'),
+                            label: const Text('Reports & Docs'),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Colors.blue,
                               foregroundColor: Colors.white,
@@ -310,7 +315,7 @@ class _PatientHomePageState extends State<PatientHomePage> {
                           ),
                           const SizedBox(height: 8),
                           ElevatedButton.icon(
-                            onPressed: _showAppointmentBookingDialog,
+                            onPressed: _openBooking,
                             icon: const Icon(Icons.add),
                             label: const Text('Book Appointment'),
                             style: ElevatedButton.styleFrom(
@@ -383,6 +388,27 @@ class _PatientHomePageState extends State<PatientHomePage> {
               ),
             ),
             const SizedBox(height: 24),
+            if (appointments.isNotEmpty) ...[
+              Text(
+                'Upcoming Appointments',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              ...appointments.map(
+                (appt) => Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.event_available),
+                    title: Text(
+                      'Dr. ${(appt['doctor_first_name'] ?? '').toString()} ${(appt['doctor_last_name'] ?? '').toString()}',
+                    ),
+                    subtitle: Text(
+                      '${appt['appointment_date']} • ${appt['appointment_time']}\n${appt['reason']}',
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             // Reminders
             Text(
               'Today\'s Reminders',

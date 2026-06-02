@@ -5,7 +5,7 @@ import 'package:temp/services/app_session.dart';
 class DoctorDrawer extends StatelessWidget {
   final int selectedIndex;
   final Function(int) onSelect;
-  const DoctorDrawer({Key? key, required this.selectedIndex, required this.onSelect}) : super(key: key);
+  const DoctorDrawer({super.key, required this.selectedIndex, required this.onSelect});
 
   @override
   Widget build(BuildContext context) {

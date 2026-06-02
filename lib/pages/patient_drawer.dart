@@ -6,10 +6,10 @@ class PatientDrawer extends StatefulWidget {
   final int selectedIndex;
   final Function(int) onSelect;
   const PatientDrawer({
-    Key? key,
+    super.key,
     required this.selectedIndex,
     required this.onSelect,
-  }) : super(key: key);
+  });
 
   @override
   State<PatientDrawer> createState() => _PatientDrawerState();
