@@ -1,53 +1,62 @@
 import 'package:flutter/material.dart';
 import 'package:temp/pages/splash.dart';
-
+import 'package:temp/theme_manager.dart';
+var Theme_color = const Color.fromARGB(255, 60, 152, 232);
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MyApp());
+  final themeManager = ThemeManager();
+  await themeManager.loadTheme();
+  runApp(MyApp(themeManager: themeManager));
 }
 
-var Theme_color = const Color.fromARGB(255, 60, 152, 232);
+class MyApp extends StatelessWidget {
+  final ThemeManager themeManager;
+  const MyApp({super.key, required this.themeManager});
 
-class MyApp extends StatefulWidget {
-  const MyApp({super.key});
-
-  @override
-  State<MyApp> createState() => _MyAppState();
-}
-
-class _MyAppState extends State<MyApp> {
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.fromSeed(seedColor: Theme_color).copyWith(
-      primary: Theme_color,
-      secondary: const Color.fromARGB(255, 155, 251, 176),
-    );
+    return ValueListenableBuilder<bool>(
+      valueListenable: themeManager.isDarkMode,
+      builder: (context, isDark, _) {
+        final colorScheme = ColorScheme.fromSeed(
+          seedColor: const Color.fromARGB(255, 60, 152, 232),
+          brightness: isDark ? Brightness.dark : Brightness.light,
+        ).copyWith(
+          primary: const Color.fromARGB(255, 60, 152, 232),
+          secondary: const Color.fromARGB(255, 155, 251, 176),
+        );
 
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: colorScheme,
-        scaffoldBackgroundColor: Colors.grey.shade50,
-        appBarTheme: AppBarTheme(
-          backgroundColor: colorScheme.primary,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          centerTitle: false,
-        ),
-        cardTheme: CardThemeData(
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(16)),
+        final themeData = ThemeData(
+          useMaterial3: true,
+          colorScheme: colorScheme,
+          scaffoldBackgroundColor: isDark ? Colors.grey.shade900 : Colors.grey.shade50,
+          appBarTheme: AppBarTheme(
+            backgroundColor: colorScheme.primary,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            centerTitle: false,
           ),
-          elevation: 2,
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
+          cardTheme: const CardThemeData(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.all(Radius.circular(16)),
+            ),
+            elevation: 2,
           ),
-        ),
-      ),
-      home: const splash(),
+          inputDecorationTheme: InputDecorationTheme(
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        );
+
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: themeData,
+          darkTheme: themeData,
+          themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
+          home: const splash(),
+        );
+      },
     );
   }
 }

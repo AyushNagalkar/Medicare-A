@@ -5,6 +5,7 @@ import 'package:temp/services/app_session.dart';
 import 'doctor_home_page.dart';
 import 'doctor_patients_page.dart';
 import 'doctor_profile_page.dart';
+import 'package:temp/pages/doctor_patients_page.dart';
 import 'doctor_ai_assistant_page.dart';
 import 'doctor_drawer.dart';
 
@@ -83,14 +84,9 @@ class _DoctorStateContainerState extends State<DoctorStateContainer> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final List<Widget> pages = [
-      DoctorHomePage(
-        patients: patients,
-        appointments: appointments,
-        addAppointment: (_) {},
-        markAppointmentDone: (_) {},
-        deleteAppointment: (_) {},
-      ),
-      DoctorPatientsPage(patients: patients, addPatient: (_) {}),
+      
+      const DoctorHomePage(),
+      const DoctorPatientsPage(),
       const DoctorProfilePage(),
       const PatientAIAssistantPage(),
       const doctor_settings(),

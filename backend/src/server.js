@@ -305,6 +305,309 @@ app.post("/api/patients/:patientId/appointments", async (req, res) => {
   }
 });
 
+app.post("/api/patients/:patientId/family/invite", async (req, res) => {
+  try {
+    const { patientId } = req.params;
+    const { familyMemberEmail } = req.body;
+    if (!familyMemberEmail) return res.status(400).json({ message: "Email required." });
+
+    // Find the user by email
+    const userRes = await query(`SELECT id FROM users WHERE email = $1`, [familyMemberEmail.toLowerCase()]);
+    if (!userRes.rowCount) return res.status(404).json({ message: "User not found with that email." });
+    const familyUserId = userRes.rows[0].id;
+
+    // Get the family member's patient record
+    const patientRes = await query(`SELECT id FROM patients WHERE user_id = $1`, [familyUserId]);
+    if (!patientRes.rowCount) return res.status(404).json({ message: "User is not a patient." });
+    const familyMemberId = patientRes.rows[0].id;
+
+    if (familyMemberId === patientId) return res.status(400).json({ message: "Cannot connect to yourself." });
+
+    // Insert connection request
+    await query(
+      `INSERT INTO family_connections(patient_id, family_member_id, status)
+       VALUES ($1, $2, 'pending')
+       ON CONFLICT DO NOTHING`,
+      [patientId, familyMemberId]
+    );
+    return res.status(201).json({ message: "Invitation sent." });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to send invitation.", error: error.message });
+  }
+});
+
+app.get("/api/patients/:patientId/family/requests/incoming", async (req, res) => {
+  try {
+    const { patientId } = req.params;
+    const requests = await query(
+      `SELECT fc.id, fc.status, fc.created_at,
+              p.id AS patient_id, p.patient_code,
+              u.first_name, u.last_name, u.email
+       FROM family_connections fc
+       JOIN patients p ON p.id = fc.patient_id
+       JOIN users u ON u.id = p.user_id
+       WHERE fc.family_member_id = $1 AND fc.status = 'pending'`,
+      [patientId]
+    );
+    return res.json({ requests: requests.rows });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to load requests.", error: error.message });
+  }
+});
+app.patch("/api/family/requests/:requestId", async (req, res) => {
+  try {
+    const { requestId } = req.params;
+    const { status } = req.body; // 'accepted' or 'rejected'
+    if (!['accepted', 'rejected'].includes(status))
+      return res.status(400).json({ message: "Invalid status." });
+
+    const updated = await query(
+      `UPDATE family_connections SET status = $1 WHERE id = $2 RETURNING *`,
+      [status, requestId]
+    );
+    if (!updated.rowCount) return res.status(404).json({ message: "Request not found." });
+    return res.json(updated.rows[0]);
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to update request.", error: error.message });
+  }
+});
+
+app.get("/api/patients/:patientId/family/connections", async (req, res) => {
+  try {
+    const { patientId } = req.params;
+    const connections = await query(
+      `SELECT fc.id, fc.created_at,
+              p.id AS family_patient_id, p.patient_code,
+              u.first_name, u.last_name, u.email
+       FROM family_connections fc
+       JOIN patients p ON p.id = fc.family_member_id
+       JOIN users u ON u.id = p.user_id
+       WHERE fc.patient_id = $1 AND fc.status = 'accepted'
+       UNION
+       SELECT fc.id, fc.created_at,
+              p.id AS family_patient_id, p.patient_code,
+              u.first_name, u.last_name, u.email
+       FROM family_connections fc
+       JOIN patients p ON p.id = fc.patient_id
+       JOIN users u ON u.id = p.user_id
+       WHERE fc.family_member_id = $1 AND fc.status = 'accepted'`,
+      [patientId]
+    );
+    return res.json({ connections: connections.rows });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to load connections.", error: error.message });
+  }
+});
+
+app.get("/api/patients/:patientId/family/:familyPatientId/health", async (req, res) => {
+  try {
+    const { patientId, familyPatientId } = req.params;
+
+    // Verify the connection is accepted
+    const conn = await query(
+      `SELECT * FROM family_connections
+       WHERE ((patient_id = $1 AND family_member_id = $2) OR (patient_id = $2 AND family_member_id = $1))
+         AND status = 'accepted'`,
+      [patientId, familyPatientId]
+    );
+    if (!conn.rowCount) return res.status(403).json({ message: "Not connected." });
+
+    // Fetch family member's basic info, reminders, recent records
+    const profile = await query(
+      `SELECT p.id, p.patient_code, u.first_name, u.last_name, u.email
+       FROM patients p JOIN users u ON u.id = p.user_id
+       WHERE p.id = $1`,
+      [familyPatientId]
+    );
+    const reminders = await query(
+      `SELECT id, medicine_name, reminder_time, consumed, streak
+       FROM medicine_reminders WHERE patient_id = $1 ORDER BY reminder_time ASC`,
+      [familyPatientId]
+    );
+    const records = await query(
+      `SELECT id, disease, diagnosis_date, medicine, notes
+       FROM medical_records WHERE patient_id = $1 ORDER BY created_at DESC LIMIT 5`,
+      [familyPatientId]
+    );
+
+    return res.json({
+      patient: profile.rows[0],
+      reminders: reminders.rows,
+      recentRecords: records.rows,
+    });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to load health data.", error: error.message });
+  }
+});
+
+app.patch("/api/patients/:patientId/profile", async (req, res) => {
+  try {
+    const { patientId } = req.params;
+    const { firstName, lastName, email } = req.body;
+    if (!firstName && !lastName && !email) {
+      return res.status(400).json({ message: "At least one field to update required." });
+    }
+
+    // Get user_id from patient
+    const patientRes = await query(`SELECT user_id FROM patients WHERE id = $1`, [patientId]);
+    if (!patientRes.rowCount) return res.status(404).json({ message: "Patient not found." });
+    const userId = patientRes.rows[0].user_id;
+
+    const updates = [];
+    const values = [];
+    let idx = 1;
+    if (firstName) {
+      updates.push(`first_name = $${idx++}`);
+      values.push(firstName);
+    }
+    if (lastName) {
+      updates.push(`last_name = $${idx++}`);
+      values.push(lastName);
+    }
+    if (email) {
+      updates.push(`email = $${idx++}`);
+      values.push(email.toLowerCase());
+    }
+    values.push(userId);
+    await query(
+      `UPDATE users SET ${updates.join(", ")} WHERE id = $${idx} RETURNING *`,
+      values
+    );
+    return res.json({ message: "Profile updated successfully." });
+  } catch (error) {
+    if (error.code === "23505") return res.status(409).json({ message: "Email already in use." });
+    return res.status(500).json({ message: "Update failed.", error: error.message });
+  }
+});
+
+app.post("/api/patients/:patientId/change-password", async (req, res) => {
+  try {
+    const { patientId } = req.params;
+    const { oldPassword, newPassword } = req.body;
+    if (!oldPassword || !newPassword) {
+      return res.status(400).json({ message: "Old and new password required." });
+    }
+
+    const patientRes = await query(`SELECT user_id FROM patients WHERE id = $1`, [patientId]);
+    if (!patientRes.rowCount) return res.status(404).json({ message: "Patient not found." });
+    const userId = patientRes.rows[0].user_id;
+
+    const userRes = await query(`SELECT password_hash FROM users WHERE id = $1`, [userId]);
+    const valid = await bcrypt.compare(oldPassword, userRes.rows[0].password_hash);
+    if (!valid) return res.status(401).json({ message: "Incorrect old password." });
+
+    const newHash = await bcrypt.hash(newPassword, 10);
+    await query(`UPDATE users SET password_hash = $1 WHERE id = $2`, [newHash, userId]);
+    return res.json({ message: "Password changed successfully." });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to change password.", error: error.message });
+  }
+});
+
+app.get("/api/patients/:patientId/stats", async (req, res) => {
+  try {
+    const { patientId } = req.params;
+    const appointments = await query(`SELECT COUNT(*) FROM appointments WHERE patient_id = $1`, [patientId]);
+    const reminders = await query(`SELECT COUNT(*) FROM medicine_reminders WHERE patient_id = $1`, [patientId]);
+    const reports = await query(`SELECT COUNT(*) FROM reports WHERE patient_id = $1`, [patientId]);
+    const records = await query(`SELECT COUNT(*) FROM medical_records WHERE patient_id = $1`, [patientId]);
+
+    return res.json({
+      appointments: parseInt(appointments.rows[0].count),
+      reminders: parseInt(reminders.rows[0].count),
+      reports: parseInt(reports.rows[0].count),
+      records: parseInt(records.rows[0].count),
+    });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to fetch stats.", error: error.message });
+  }
+});
+
+app.get("/api/doctors/:doctorId/profile", async (req, res) => {
+  try {
+    const { doctorId } = req.params;
+    const result = await query(
+      `SELECT d.id, d.specialization, d.experience_years, d.bio, d.achievements,
+              d.clinic_address, d.phone, d.consultation_fee, d.specialties, d.profile_picture_url,
+              u.first_name, u.last_name, u.email, u.registration_number
+       FROM doctors d
+       JOIN users u ON u.id = d.user_id
+       WHERE d.id = $1`,
+      [doctorId]
+    );
+    if (!result.rowCount) return res.status(404).json({ message: "Doctor not found." });
+    return res.json(result.rows[0]);
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to fetch profile.", error: error.message });
+  }
+});
+app.patch("/api/doctors/:doctorId/profile", async (req, res) => {
+  try {
+    const { doctorId } = req.params;
+    const {
+      firstName, lastName, email,
+      specialization, experienceYears, bio, achievements,
+      clinicAddress, phone, consultationFee, specialties
+    } = req.body;
+
+    // Update users table
+    const userUpdates = [];
+    const userValues = [];
+    let idx = 1;
+    if (firstName) { userUpdates.push(`first_name = $${idx++}`); userValues.push(firstName); }
+    if (lastName) { userUpdates.push(`last_name = $${idx++}`); userValues.push(lastName); }
+    if (email) { userUpdates.push(`email = $${idx++}`); userValues.push(email.toLowerCase()); }
+    if (userUpdates.length > 0) {
+      const doctorRes = await query(`SELECT user_id FROM doctors WHERE id = $1`, [doctorId]);
+      const userId = doctorRes.rows[0].user_id;
+      userValues.push(userId);
+      await query(`UPDATE users SET ${userUpdates.join(", ")} WHERE id = $${idx}`, userValues);
+    }
+
+    // Update doctors table
+    const docUpdates = [];
+    const docValues = [];
+    let didx = 1;
+    if (specialization !== undefined) { docUpdates.push(`specialization = $${didx++}`); docValues.push(specialization); }
+    if (experienceYears !== undefined) { docUpdates.push(`experience_years = $${didx++}`); docValues.push(experienceYears); }
+    if (bio !== undefined) { docUpdates.push(`bio = $${didx++}`); docValues.push(bio); }
+    if (achievements !== undefined) { docUpdates.push(`achievements = $${didx++}`); docValues.push(achievements); }
+    if (clinicAddress !== undefined) { docUpdates.push(`clinic_address = $${didx++}`); docValues.push(clinicAddress); }
+    if (phone !== undefined) { docUpdates.push(`phone = $${didx++}`); docValues.push(phone); }
+    if (consultationFee !== undefined) { docUpdates.push(`consultation_fee = $${didx++}`); docValues.push(consultationFee); }
+    if (specialties !== undefined) { docUpdates.push(`specialties = $${didx++}`); docValues.push(specialties); }
+
+    if (docUpdates.length > 0) {
+      docValues.push(doctorId);
+      await query(`UPDATE doctors SET ${docUpdates.join(", ")} WHERE id = $${didx}`, docValues);
+    }
+
+    return res.json({ message: "Profile updated successfully." });
+  } catch (error) {
+    return res.status(500).json({ message: "Update failed.", error: error.message });
+  }
+}); 
+
+app.get("/api/doctors/:doctorId/profile", async (req, res) => {
+  try {
+    const { doctorId } = req.params;
+    const result = await query(
+      `SELECT d.id, d.specialization, d.experience_years, d.bio, d.achievements,
+              d.clinic_address, d.phone, d.consultation_fee, d.specialties, d.profile_picture_url,
+              u.first_name, u.last_name, u.email, u.registration_number
+       FROM doctors d
+       JOIN users u ON u.id = d.user_id
+       WHERE d.id = $1`,
+      [doctorId]
+    );
+    if (!result.rowCount) return res.status(404).json({ message: "Doctor not found." });
+    return res.json(result.rows[0]);
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Failed to fetch profile.", error: error.message });
+  }
+});
+
 app.get("/api/patients/:patientId/reports", async (req, res) => {
   try {
     const { patientId } = req.params;
@@ -424,22 +727,44 @@ app.delete("/api/doctors/:doctorId/appointments/:appointmentId", async (req, res
 app.get("/api/doctors/:doctorId/patients", async (req, res) => {
   try {
     const { doctorId } = req.params;
-    const patients = await query(
+    // Get all patients (everyone with role patient)
+    const allPatients = await query(
       `SELECT p.id, p.patient_code, u.first_name, u.last_name, u.email,
               (SELECT COUNT(*) FROM medical_records mr WHERE mr.patient_id = p.id) AS records_count
-       FROM doctor_patients dp
-       JOIN patients p ON p.id = dp.patient_id
+       FROM patients p
        JOIN users u ON u.id = p.user_id
-       WHERE dp.doctor_id = $1
-       ORDER BY u.first_name ASC`,
+       ORDER BY u.first_name ASC`
+    );
+    // Optionally, also include whether this doctor is already linked
+    const linked = await query(
+      `SELECT patient_id FROM doctor_patients WHERE doctor_id = $1`,
       [doctorId]
+    );
+    const linkedIds = new Set(linked.rows.map(r => r.patient_id));
+    const patientsWithLinkStatus = allPatients.rows.map(p => ({
+      ...p,
+      isLinked: linkedIds.has(p.id)
+    }));
+    return res.json({ patients: patientsWithLinkStatus });
+  } catch (error) {
+    return res.status(500).json({ message: "Failed to load patients.", error: error.message });
+  }
+});
+// Get all patients (for doctor to browse and link)
+app.get("/api/patients/all", async (req, res) => {
+  try {
+    const patients = await query(
+      `SELECT p.id, p.patient_code, u.first_name, u.last_name, u.email,
+              (SELECT COUNT(*) FROM medical_records WHERE patient_id = p.id) AS records_count
+       FROM patients p
+       JOIN users u ON u.id = p.user_id
+       ORDER BY u.first_name ASC`
     );
     return res.json({ patients: patients.rows });
   } catch (error) {
-    return res.status(500).json({ message: "Failed to load doctor patients.", error: error.message });
+    return res.status(500).json({ message: "Failed to fetch patients.", error: error.message });
   }
 });
-
 app.post("/api/doctors/:doctorId/patients/link", async (req, res) => {
   try {
     const { doctorId } = req.params;

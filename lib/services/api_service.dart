@@ -6,10 +6,161 @@ import 'package:temp/models/session_user.dart';
 import 'package:temp/services/app_session.dart';
 
 class ApiService {
+  static String get baseUrl => _baseUrl;
   static const String _baseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'http://localhost:4000/api',
   );
+
+  static Future<void> sendFamilyInvite(String patientId, String email) async {
+  final response = await http.post(
+    Uri.parse('$_baseUrl/patients/$patientId/family/invite'),
+    headers: await _headers(),
+    body: jsonEncode({'familyMemberEmail': email}),
+  );
+  if (response.statusCode >= 400) {
+    final body = jsonDecode(response.body);
+    throw Exception(body['message'] ?? 'Invite failed.');
+  }
+}
+
+ static Future<void> uploadReportWithBytes({
+  required String patientId,
+  required String title,
+  required Uint8List fileBytes,
+  required String fileName,
+}) async {
+  final request = http.MultipartRequest(
+    'POST',
+    Uri.parse('$_baseUrl/patients/$patientId/reports'),
+  );
+  request.fields['title'] = title;
+  if (AppSession.token != null) {
+    request.headers['Authorization'] = 'Bearer ${AppSession.token}';
+  }
+
+  // Create the multipart file from bytes
+  final multipartFile = http.MultipartFile.fromBytes(
+    'file',
+    fileBytes,
+    filename: fileName,
+  );
+  request.files.add(multipartFile);
+
+  final streamedResponse = await request.send();
+  final response = await http.Response.fromStream(streamedResponse);
+
+  if (response.statusCode >= 400) {
+    final body = jsonDecode(response.body);
+    throw Exception(body['message'] ?? 'Upload failed.');
+  }
+}
+
+static Future<List<Map<String, dynamic>>> getFamilyConnections(String patientId) async {
+  final response = await http.get(
+    Uri.parse('$_baseUrl/patients/$patientId/family/connections'),
+    headers: await _headers(),
+  );
+  final body = jsonDecode(response.body);
+  if (response.statusCode >= 400) throw Exception(body['message'] ?? 'Failed to load connections.');
+  return (body['connections'] as List).cast<Map<String, dynamic>>();
+}
+
+static Future<List<Map<String, dynamic>>> getFamilyIncomingRequests(String patientId) async {
+  final response = await http.get(
+    Uri.parse('$_baseUrl/patients/$patientId/family/requests/incoming'),
+    headers: await _headers(),
+  );
+  final body = jsonDecode(response.body);
+  if (response.statusCode >= 400) throw Exception(body['message'] ?? 'Failed to load requests.');
+  return (body['requests'] as List).cast<Map<String, dynamic>>();
+}
+
+static Future<void> respondToFamilyRequest(String requestId, String status) async {
+  final response = await http.patch(
+    Uri.parse('$_baseUrl/family/requests/$requestId'),
+    headers: await _headers(),
+    body: jsonEncode({'status': status}),
+  );
+  if (response.statusCode >= 400) {
+    final body = jsonDecode(response.body);
+    throw Exception(body['message'] ?? 'Failed to update request.');
+  }
+}
+
+static Future<Map<String, dynamic>> getFamilyMemberHealth(String patientId, String familyPatientId) async {
+  final response = await http.get(
+    Uri.parse('$_baseUrl/patients/$patientId/family/$familyPatientId/health'),
+    headers: await _headers(),
+  );
+  final body = jsonDecode(response.body);
+  if (response.statusCode >= 400) throw Exception(body['message'] ?? 'Failed to load health data.');
+  return body;
+}
+
+static Future<void> updatePatientProfile(String patientId, {String? firstName, String? lastName, String? email}) async {
+  final body = <String, dynamic>{};
+  if (firstName != null) body['firstName'] = firstName;
+  if (lastName != null) body['lastName'] = lastName;
+  if (email != null) body['email'] = email;
+  final response = await http.patch(
+    Uri.parse('$_baseUrl/patients/$patientId/profile'),
+    headers: await _headers(),
+    body: jsonEncode(body),
+  );
+  if (response.statusCode >= 400) {
+    final err = jsonDecode(response.body);
+    throw Exception(err['message'] ?? 'Update failed.');
+  }
+}
+
+static Future<void> changePatientPassword(String patientId, String oldPassword, String newPassword) async {
+  final response = await http.post(
+    Uri.parse('$_baseUrl/patients/$patientId/change-password'),
+    headers: await _headers(),
+    body: jsonEncode({'oldPassword': oldPassword, 'newPassword': newPassword}),
+  );
+  if (response.statusCode >= 400) {
+    final err = jsonDecode(response.body);
+    throw Exception(err['message'] ?? 'Password change failed.');
+  }
+}
+
+static Future<Map<String, int>> getPatientStats(String patientId) async {
+  final response = await http.get(
+    Uri.parse('$_baseUrl/patients/$patientId/stats'),
+    headers: await _headers(),
+  );
+  if (response.statusCode >= 400) throw Exception('Failed to load stats.');
+  final body = jsonDecode(response.body);
+  return {
+    'appointments': body['appointments'] as int,
+    'reminders': body['reminders'] as int,
+    'reports': body['reports'] as int,
+    'records': body['records'] as int,
+  };
+}
+static Future<Map<String, dynamic>> getDoctorProfile(String doctorId) async {
+  final response = await http.get(
+    Uri.parse('$_baseUrl/doctors/$doctorId/profile'),
+    headers: await _headers(),
+  );
+  final body = jsonDecode(response.body);
+  if (response.statusCode >= 400) throw Exception(body['message'] ?? 'Failed to load profile.');
+  return body;
+}
+
+static Future<void> updateDoctorProfile(String doctorId, Map<String, dynamic> updates) async {
+  final response = await http.patch(
+    Uri.parse('$_baseUrl/doctors/$doctorId/profile'),
+    headers: await _headers(),
+    body: jsonEncode(updates),
+  );
+  if (response.statusCode >= 400) {
+    final body = jsonDecode(response.body);
+    throw Exception(body['message'] ?? 'Update failed.');
+  }
+} 
 
   static Future<Map<String, String>> _headers() async {
     final headers = <String, String>{
@@ -20,6 +171,15 @@ class ApiService {
     }
     return headers;
   }
+  static Future<List<Map<String, dynamic>>> getAllPatients() async {
+  final response = await http.get(
+    Uri.parse('$_baseUrl/patients/all'),
+    headers: await _headers(),
+  );
+  final body = jsonDecode(response.body);
+  if (response.statusCode >= 400) throw Exception(body['message'] ?? 'Failed to load patients.');
+  return (body['patients'] as List).cast<Map<String, dynamic>>();
+}
 
   static Future<Map<String, dynamic>> register({
     required String firstName,
@@ -316,37 +476,7 @@ class ApiService {
       throw Exception(body['message'] ?? 'Failed to book appointment.');
     }
   }
-  static Future<void> uploadReportWithBytes({
-  required String patientId,
-  required String title,
-  required Uint8List fileBytes,
-  required String fileName,
-}) async {
-  final request = http.MultipartRequest(
-    'POST',
-    Uri.parse('$_baseUrl/patients/$patientId/reports'),
-  );
-  request.fields['title'] = title;
-  if (AppSession.token != null) {
-    request.headers['Authorization'] = 'Bearer ${AppSession.token}';
-  }
-
-  // Create the multipart file from bytes
-  final multipartFile = http.MultipartFile.fromBytes(
-    'file',
-    fileBytes,
-    filename: fileName,
-  );
-  request.files.add(multipartFile);
-
-  final streamedResponse = await request.send();
-  final response = await http.Response.fromStream(streamedResponse);
-
-  if (response.statusCode >= 400) {
-    final body = jsonDecode(response.body);
-    throw Exception(body['message'] ?? 'Upload failed.');
-  }
-}
+ 
 
   static Future<List<Map<String, dynamic>>> listReports(String patientId) async {
     final response = await http.get(

@@ -6,6 +6,8 @@ import 'package:temp/services/app_session.dart';
 import 'package:temp/pages/book_appointment_page.dart';
 import 'package:file_picker/file_picker.dart';
 import 'dart:io';
+import 'dart:convert';
+import 'package:qr_flutter/qr_flutter.dart';
 
 class PatientHomePage extends StatefulWidget {
   const PatientHomePage({super.key});
@@ -20,6 +22,37 @@ class _PatientHomePageState extends State<PatientHomePage> {
   List<Map<String, dynamic>> reports = [];
 
   List<Map<String, dynamic>> medicines = [];
+
+  void _showFullQR() {
+  final qrPayload = jsonEncode({
+    'patientId': AppSession.roleEntityId,
+    'patientCode': patientCode,
+    'userId': AppSession.user?.id,
+    'name': '${AppSession.user?.firstName ?? ''} ${AppSession.user?.lastName ?? ''}'.trim(),
+    'email': AppSession.user?.email,
+  });
+  showDialog(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Your QR Code'),
+      content: SizedBox(
+        width: 250,
+        height: 250,
+        child: QrImageView(
+          data: qrPayload,
+          version: QrVersions.auto,
+          size: 250.0,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
+}
 
   void markConsumed(int index) {
     setState(() {
@@ -223,67 +256,60 @@ class _PatientHomePageState extends State<PatientHomePage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // QR Code and Medical History
-            Card(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              elevation: 4,
-              color: Colors.white,
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 90,
-                      height: 90,
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade200,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Colors.blue.shade100,
-                          width: 2,
-                        ),
-                      ),
-                      child: Center(
-                        child: QrImageView(
-                          data: qrPayload,
-                          size: 78,
-                          version: QrVersions.auto,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 20),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Patient ID: $patientCode',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          ElevatedButton.icon(
-                            onPressed: _showMedicalHistoryDialog,
-                            icon: const Icon(Icons.folder_open),
-                            label: const Text('Reports & Docs'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.blue,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+Card(
+  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+  elevation: 4,
+  color: Colors.white,
+  child: Padding(
+    padding: const EdgeInsets.all(16.0),
+    child: Row(
+      children: [
+        GestureDetector(
+          onTap: _showFullQR,
+          child: Container(
+            width: 90,
+            height: 90,
+            decoration: BoxDecoration(
+              color: Colors.grey.shade200,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.blue.shade100, width: 2),
+            ),
+            child: Center(
+              child: QrImageView(
+                data: qrPayload,
+                size: 78,
+                version: QrVersions.auto,
               ),
             ),
+          ),
+        ),
+        const SizedBox(width: 20),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Patient ID: $patientCode',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              const SizedBox(height: 8),
+              ElevatedButton.icon(
+                onPressed: _showMedicalHistoryDialog,
+                icon: const Icon(Icons.folder_open),
+                label: const Text('Reports & Docs'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.blue,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  ),
+),
             const SizedBox(height: 20),
             // Appointment Booking
             Card(

@@ -77,3 +77,23 @@ CREATE TABLE IF NOT EXISTS reports (
   mime_type TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE TABLE IF NOT EXISTS family_connections (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  patient_id UUID REFERENCES patients(id) ON DELETE CASCADE,
+  family_member_id UUID REFERENCES patients(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'pending',  -- 'pending', 'accepted', 'rejected'
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(patient_id, family_member_id)
+);
+
+ALTER TABLE doctors
+ADD COLUMN IF NOT EXISTS specialization TEXT DEFAULT 'General Medicine',
+ADD COLUMN IF NOT EXISTS experience_years INTEGER DEFAULT 0,
+ADD COLUMN IF NOT EXISTS bio TEXT,
+ADD COLUMN IF NOT EXISTS achievements TEXT,
+ADD COLUMN IF NOT EXISTS clinic_address TEXT,
+ADD COLUMN IF NOT EXISTS phone TEXT,
+ADD COLUMN IF NOT EXISTS consultation_fee NUMERIC(10,2) DEFAULT 0.00,
+ADD COLUMN IF NOT EXISTS profile_picture_url TEXT;
+ALTER TABLE doctors
+ADD COLUMN IF NOT EXISTS specialties TEXT;  -- e.g., "Cardiology,Hypertension,Diabetes"
