@@ -1,8 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:temp/pages/login.dart';
-import 'package:temp/main.dart';
 import 'package:temp/services/api_service.dart';
+import 'app_theme.dart';
 
 class register_page extends StatefulWidget {
   const register_page({super.key});
@@ -12,15 +12,15 @@ class register_page extends StatefulWidget {
 }
 
 class _MyAppState extends State<register_page> {
-  final TextEditingController firstName = TextEditingController();
-  final TextEditingController lastName = TextEditingController();
-  final TextEditingController mail = TextEditingController();
-  final TextEditingController password = TextEditingController();
-  final TextEditingController confirmpass = TextEditingController();
+  final TextEditingController firstName        = TextEditingController();
+  final TextEditingController lastName         = TextEditingController();
+  final TextEditingController mail             = TextEditingController();
+  final TextEditingController password         = TextEditingController();
+  final TextEditingController confirmpass      = TextEditingController();
   final TextEditingController registrationNumber = TextEditingController();
 
   final _formKey = GlobalKey<FormState>();
-  String error = "";
+  String error = '';
   bool isDoctor = false;
   bool isLoading = false;
   bool obscurePassword = true;
@@ -28,12 +28,9 @@ class _MyAppState extends State<register_page> {
 
   Future<bool> register() async {
     if (password.text.trim() != confirmpass.text.trim()) {
-      if (mounted) {
-        setState(() => error = "Passwords do not match");
-      }
+      setState(() => error = 'Passwords do not match');
       return false;
     }
-
     try {
       await ApiService.register(
         firstName: firstName.text.trim(),
@@ -43,19 +40,18 @@ class _MyAppState extends State<register_page> {
         role: isDoctor ? 'doctor' : 'patient',
         registrationNumber: isDoctor ? registrationNumber.text.trim() : null,
       );
-
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("User registered successfully!")),
+          const SnackBar(content: Text('Account created successfully!')),
         );
       }
       return true;
     } catch (e) {
       if (mounted) {
         setState(() => error = e.toString().replaceFirst('Exception: ', ''));
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text("Error: $error")));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error)),
+        );
       }
       return false;
     }
@@ -64,251 +60,333 @@ class _MyAppState extends State<register_page> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Theme_color,
-              Theme_color.withOpacity(0.82),
-              Colors.white,
-            ],
-          ),
-        ),
-        child: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-            children: [
-              Row(
+      backgroundColor: kSurface,
+      body: Stack(
+        children: [
+          // ── Header strip ──────────────────────
+          Positioned(
+            top: 0, left: 0, right: 0,
+            height: 200,
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: kHeaderGradient,
+                borderRadius: BorderRadius.only(
+                  bottomLeft: Radius.circular(36),
+                  bottomRight: Radius.circular(36),
+                ),
+              ),
+              child: Stack(
                 children: [
-                  IconButton(
-                    onPressed: () {
-                      Navigator.of(context).pushAndRemoveUntil(
-                        MaterialPageRoute(builder: (context) => const login()),
-                        (Route<dynamic> route) => false,
-                      );
-                    },
-                    icon: const Icon(CupertinoIcons.back, color: Colors.white),
+                  Positioned(
+                    top: -20, right: -20,
+                    child: Container(
+                      width: 130, height: 130,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withOpacity(0.07),
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: 4),
-                  const Text(
-                    "Create Account",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 26,
-                      fontWeight: FontWeight.w700,
+                  Positioned(
+                    bottom: 10, left: -15,
+                    child: Container(
+                      width: 90, height: 90,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withOpacity(0.06),
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Card(
-                elevation: 6,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24),
+            ),
+          ),
+
+          // ── Scrollable content ────────────────
+          SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+              children: [
+                // Back + title
+                Row(
+                  children: [
+                    _circleIconBtn(
+                      icon: CupertinoIcons.back,
+                      onTap: () => Navigator.of(context).pushAndRemoveUntil(
+                        MaterialPageRoute(builder: (_) => const login()),
+                        (r) => false,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    const Text(
+                      'Create Account',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                  ],
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
+
+                const SizedBox(height: 12),
+
+                // Subtitle
+                Padding(
+                  padding: const EdgeInsets.only(left: 52),
+                  child: Text(
+                    'Join MediCare today',
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.80),
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 28),
+
+                // ── Form card ─────────────────────
+                Container(
+                  decoration: BoxDecoration(
+                    color: kCard,
+                    borderRadius: BorderRadius.circular(kRadiusXL),
+                    boxShadow: kElevatedShadow,
+                  ),
+                  padding: const EdgeInsets.fromLTRB(22, 26, 22, 26),
                   child: Form(
                     key: _formKey,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          "Join MediCare",
+
+                        // Role selector
+                        const Text(
+                          'I AM A',
                           style: TextStyle(
-                            color: Colors.grey.shade900,
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          "Set up your profile to continue.",
-                          style: TextStyle(
-                            color: Colors.grey.shade600,
-                            fontSize: 15,
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        Text(
-                          "I am a",
-                          style: TextStyle(
-                            color: Colors.grey.shade700,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: kTextHint,
+                            letterSpacing: 1.2,
                           ),
                         ),
                         const SizedBox(height: 10),
+                        Container(
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: kPrimaryPale,
+                            borderRadius: BorderRadius.circular(kRadiusMD),
+                            border: Border.all(color: kBorder),
+                          ),
+                          child: Row(
+                            children: [
+                              _roleTab('Patient', !isDoctor, () => setState(() => isDoctor = false)),
+                              _roleTab('Doctor',   isDoctor,  () => setState(() => isDoctor = true)),
+                            ],
+                          ),
+                        ),
+
+                        const SizedBox(height: 22),
+
+                        // Name row
                         Row(
                           children: [
                             Expanded(
-                              child: ChoiceChip(
-                                label: const Text("Patient"),
-                                selected: !isDoctor,
-                                onSelected: (_) => setState(() => isDoctor = false),
-                              ),
+                              child: _field(firstName, 'First name', Icons.person_outline),
                             ),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: 12),
                             Expanded(
-                              child: ChoiceChip(
-                                label: const Text("Doctor"),
-                                selected: isDoctor,
-                                onSelected: (_) => setState(() => isDoctor = true),
-                              ),
+                              child: _field(lastName, 'Last name', Icons.person_outline),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 18),
-                        _inputField(firstName, "First name", icon: Icons.person_outline),
-                        const SizedBox(height: 12),
-                        _inputField(lastName, "Last name", icon: Icons.person_outline),
-                        const SizedBox(height: 12),
-                        _inputField(mail, "Email", icon: Icons.email_outlined),
+                        const SizedBox(height: 14),
+
+                        _field(mail, 'Email address', Icons.email_outlined),
+                        const SizedBox(height: 14),
+
                         if (isDoctor) ...[
+                          _field(registrationNumber, 'Registration Number', Icons.badge_outlined),
+                          const SizedBox(height: 14),
+                        ],
+
+                        _field(
+                          password, 'Password', Icons.lock_outline,
+                          obscureText: obscurePassword,
+                          suffix: _eyeButton(obscurePassword, () => setState(() => obscurePassword = !obscurePassword)),
+                        ),
+                        const SizedBox(height: 14),
+
+                        _field(
+                          confirmpass, 'Confirm Password', Icons.lock_outline,
+                          obscureText: obscureConfirmPassword,
+                          suffix: _eyeButton(obscureConfirmPassword, () => setState(() => obscureConfirmPassword = !obscureConfirmPassword)),
+                        ),
+
+                        if (error.isNotEmpty) ...[
                           const SizedBox(height: 12),
-                          _inputField(
-                            registrationNumber,
-                            "Registration Number",
-                            icon: Icons.badge_outlined,
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: kDanger.withOpacity(0.08),
+                              borderRadius: BorderRadius.circular(kRadiusSM),
+                              border: Border.all(color: kDanger.withOpacity(0.25)),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.error_outline, color: kDanger, size: 18),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    error,
+                                    style: const TextStyle(color: kDanger, fontSize: 13),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
-                        const SizedBox(height: 12),
-                        _inputField(
-                          password,
-                          "Password",
-                          icon: Icons.lock_outline,
-                          obscureText: obscurePassword,
-                          suffix: IconButton(
-                            onPressed: () {
-                              setState(() => obscurePassword = !obscurePassword);
-                            },
-                            icon: Icon(
-                              obscurePassword ? Icons.visibility_off : Icons.visibility,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        _inputField(
-                          confirmpass,
-                          "Confirm Password",
-                          icon: Icons.lock_outline,
-                          obscureText: obscureConfirmPassword,
-                          suffix: IconButton(
-                            onPressed: () {
-                              setState(
-                                () => obscureConfirmPassword = !obscureConfirmPassword,
-                              );
-                            },
-                            icon: Icon(
-                              obscureConfirmPassword
-                                  ? Icons.visibility_off
-                                  : Icons.visibility,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
+
+                        const SizedBox(height: 24),
+
+                        // Create Account button
                         SizedBox(
                           width: double.infinity,
                           height: 52,
                           child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Theme_color,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            onPressed: isLoading
-                                ? null
-                                : () async {
-                                    if (!_formKey.currentState!.validate()) {
-                                      return;
-                                    }
-
-                                    if (password.text.trim() != confirmpass.text.trim()) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        const SnackBar(
-                                          content: Text("Password does not match!"),
-                                        ),
-                                      );
-                                      return;
-                                    }
-
-                                    setState(() => isLoading = true);
-                                    final bool registered = await register();
-                                    if (mounted) {
-                                      setState(() => isLoading = false);
-                                    }
-                                    if (!mounted || !registered) {
-                                      return;
-                                    }
-                                    Navigator.pushAndRemoveUntil(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => const login(),
-                                      ),
-                                      (Route<dynamic> route) => false,
-                                    );
-                                  },
+                            style: kPrimaryButtonStyle,
+                            onPressed: isLoading ? null : _handleRegister,
                             child: isLoading
                                 ? const SizedBox(
-                                    height: 20,
-                                    width: 20,
+                                    width: 22, height: 22,
                                     child: CircularProgressIndicator(
                                       color: Colors.white,
-                                      strokeWidth: 2.2,
+                                      strokeWidth: 2.5,
                                     ),
                                   )
-                                : const Text(
-                                    "Create Account",
-                                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-                                  ),
+                                : const Text('Create Account'),
                           ),
+                        ),
+
+                        const SizedBox(height: 16),
+
+                        // Sign in link
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Text(
+                              'Already have an account?',
+                              style: TextStyle(color: kTextSecondary, fontSize: 14),
+                            ),
+                            TextButton(
+                              onPressed: () => Navigator.of(context).pushAndRemoveUntil(
+                                MaterialPageRoute(builder: (_) => const login()),
+                                (r) => false,
+                              ),
+                              style: TextButton.styleFrom(
+                                foregroundColor: kPrimary,
+                                padding: const EdgeInsets.symmetric(horizontal: 6),
+                              ),
+                              child: const Text(
+                                'Sign In',
+                                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Helpers ──────────────────────────────────
+
+  Future<void> _handleRegister() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => isLoading = true);
+    final ok = await register();
+    if (mounted) setState(() => isLoading = false);
+    if (!mounted || !ok) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const login()),
+      (r) => false,
+    );
+  }
+
+  Widget _field(
+    TextEditingController ctrl,
+    String label,
+    IconData icon, {
+    bool obscureText = false,
+    Widget? suffix,
+  }) {
+    return TextFormField(
+      controller: ctrl,
+      cursorColor: kPrimary,
+      obscureText: obscureText,
+      style: const TextStyle(color: kTextPrimary, fontSize: 15),
+      validator: (v) => (v ?? '').trim().isEmpty ? 'Required' : null,
+      decoration: kInputDecoration(label: label, icon: icon, suffixIcon: suffix),
+    );
+  }
+
+  Widget _eyeButton(bool obscure, VoidCallback onTap) {
+    return IconButton(
+      icon: Icon(
+        obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+        color: kTextHint,
+        size: 20,
+      ),
+      onPressed: onTap,
+    );
+  }
+
+  Widget _roleTab(String label, bool selected, VoidCallback onTap) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          margin: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: selected ? kPrimary : Colors.transparent,
+            borderRadius: BorderRadius.circular(kRadiusSM),
+            boxShadow: selected
+                ? [BoxShadow(color: kPrimary.withOpacity(0.3), blurRadius: 8, offset: const Offset(0, 3))]
+                : [],
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? Colors.white : kTextSecondary,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              fontSize: 14,
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _inputField(
-    TextEditingController controller,
-    String label, {
-    required IconData icon,
-    bool obscureText = false,
-    Widget? suffix,
-  }) {
-    return TextFormField(
-      controller: controller,
-      cursorColor: Theme_color,
-      obscureText: obscureText,
-      validator: (value) {
-        if ((value ?? '').trim().isEmpty) {
-          return 'Required';
-        }
-        return null;
-      },
-      decoration: InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon, color: Theme_color),
-        suffixIcon: suffix,
-        filled: true,
-        fillColor: Colors.grey.shade100,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide.none,
+  Widget _circleIconBtn({required IconData icon, required VoidCallback onTap}) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 38, height: 38,
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.18),
+          shape: BoxShape.circle,
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Theme_color, width: 1.5),
-        ),
+        child: Icon(icon, color: Colors.white, size: 20),
       ),
     );
   }
